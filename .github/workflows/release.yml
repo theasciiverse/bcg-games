@@ -158,7 +158,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # What players read about this version in av and on the site: a line
+          # or two in asciiverse/news/<tag>.md, on the tag or the default branch.
+          # None there, no release: write it, push it and run this job again.
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            news="asciiverse/news/$TAG.md"
+            api="repos/$GITHUB_REPOSITORY/contents/${news//+/%2B}"
+            raw="Accept: application/vnd.github.raw+json"
+            gh api -H "$raw" "$api?ref=${TAG//+/%2B}" > news.md 2>/dev/null \
+              || gh api -H "$raw" "$api" > news.md 2>/dev/null || : > news.md
+            if ! grep -q '[^[:space:]]' news.md; then
+              echo "::error::No news for players yet: write $news"
+              exit 1
+            fi
+          fi
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
             || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "bcg-games $TAG" \
-                 --notes "Eighteen games after David H. Ahl's BASIC Computer Games (1978), rebuilt for the terminal from their rules. New in this release: Basketball, Football, Boxing, Bullfight, Golf, Acey Ducey, King, Fur Trader, 3-D Tic-Tac-Toe, and Hide and Seek (Hurkle, Mugwump, Depth Charge). Also in it: Hammurabi, Lunar Descent, Animal, Hexapawn, Bagels, Orbit, Splat and Civil War. One archive per game per platform; see the README and CLEANROOM.md."
+                 --notes-file news.md
           gh release upload "$TAG" dist/* -R "$GITHUB_REPOSITORY" --clobber
